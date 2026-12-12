@@ -10,6 +10,7 @@ htmlcov/
 # Local environments and package outputs
 .venv-robosuite/
 .venv-libero/
+.venv-dp/
 .venv/
 venv/
 env/
@@ -21,14 +22,23 @@ dist/
 .idea/
 .vscode/
 tmp/
+.codex_tmp/
 outputs/
+data/
+paper/
+/img.png
+/*.zip
 MUJOCO_LOG.TXT
 *.log
 AGENTS.md
 
-# External clone (installed into .venv-libero, not redistributed) and an
+# Internal working notes of the study (Chinese)
+experiments/**/*_zh.*
+
+# External clones (not redistributed) and an
 # unrelated course project kept in the same folder
 third_party/LIBERO/
+third_party/diffusion_policy/
 lab2_rl_vlm/
 
 # Operating-system files

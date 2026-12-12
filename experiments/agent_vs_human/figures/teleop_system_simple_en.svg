@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 95 1240 1045" width="1240" height="1045">
+  <title>Human data collection (simplified text)</title>
+  <!-- Same layout, boxes and arrows as human_collection_flow_en.svg; only the text inside is shorter. -->
+  <style>
+    text { font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #2B323A; }
+    .title { font-size: 26px; font-weight: 700; fill: #1B2027; }
+    .h { font-size: 22px; font-weight: 700; }
+    .h2 { font-size: 17px; font-weight: 700; }
+    .b { font-size: 18px; }
+    .s { font-size: 15px; fill: #5B6672; }
+    .i { font-size: 16px; fill: #5B6672; font-style: italic; }
+    .lg { font-size: 15px; }
+    .hum { fill: #C62828; }
+    .u { text-decoration: underline; }
+    .mid { text-anchor: middle; }
+    .box-h { fill: #FDECEA; stroke: #D32F2F; stroke-width: 2.5; }
+    .box-p { fill: #F4F6F8; stroke: #8E9BA7; stroke-width: 1.5; }
+    .box-c { fill: #EAF2FC; stroke: #4F86C6; stroke-width: 1.5; }
+    .box-r { fill: #EAF6EC; stroke: #45A04F; stroke-width: 1.5; }
+    .box-a { fill: #FFFFFF; stroke: #37474F; stroke-width: 2; }
+    .seg-arm { fill: #FFF1D6; stroke: #E0A33A; stroke-width: 1.5; }
+    .seg-hand { fill: #EEE8F7; stroke: #8E7CC3; stroke-width: 1.5; }
+    .ln { stroke: #5B6672; stroke-width: 2; fill: none; }
+    .lnR { stroke: #D32F2F; stroke-width: 2.5; fill: none; }
+    .loop { stroke: #5B6672; stroke-width: 2; fill: none; stroke-dasharray: 7 5; }
+  </style>
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5B6672"/>
+    </marker>
+    <marker id="arR" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#D32F2F"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1240" height="1140" fill="#FFFFFF"/>
+
+  <!-- operator -->
+  <rect x="70" y="110" width="1090" height="90" rx="12" class="box-h"/>
+  <text x="615" y="163" class="h hum u mid">Operator</text>
+
+  <line x1="240" y1="200" x2="240" y2="233" class="lnR" marker-end="url(#arR)"/>
+  <line x1="615" y1="200" x2="615" y2="233" class="lnR" marker-end="url(#arR)"/>
+  <line x1="990" y1="200" x2="990" y2="233" class="lnR" marker-end="url(#arR)"/>
+
+  <!-- human inputs -->
+  <rect x="70" y="235" width="340" height="105" rx="10" class="box-h"/>
+  <text x="240" y="295" class="h hum u mid">SpaceMouse: 6 axes</text>
+
+  <rect x="445" y="235" width="340" height="105" rx="10" class="box-h"/>
+  <text x="615" y="295" class="h hum u mid">Number keys 1–9</text>
+
+  <rect x="820" y="235" width="340" height="105" rx="10" class="box-h"/>
+  <text x="990" y="295" class="h hum u mid">Camera</text>
+
+  <line x1="240" y1="340" x2="240" y2="373" class="ln" marker-end="url(#ar)"/>
+  <line x1="615" y1="340" x2="615" y2="373" class="ln" marker-end="url(#ar)"/>
+  <line x1="990" y1="340" x2="990" y2="373" class="ln" marker-end="url(#ar)"/>
+
+  <!-- fixed programs -->
+  <rect x="70" y="375" width="340" height="150" rx="10" class="box-p"/>
+  <text x="240" y="440" class="h mid">SpaceMouse mapping</text>
+  <text x="240" y="476" class="b mid">deadzone + smoothing</text>
+
+  <rect x="445" y="375" width="340" height="150" rx="10" class="box-p"/>
+  <text x="615" y="440" class="h mid">Motion planner</text>
+  <text x="615" y="476" class="b mid">OMPL</text>
+
+  <rect x="820" y="375" width="340" height="150" rx="10" class="box-p"/>
+  <text x="990" y="440" class="h mid">Hand retargeting</text>
+  <text x="990" y="476" class="b mid">MediaPipe → DexPilot</text>
+
+  <!-- arm merge: one source at a time -->
+  <line x1="240" y1="525" x2="240" y2="613" class="ln" marker-end="url(#ar)"/>
+  <line x1="615" y1="525" x2="615" y2="613" class="ln" marker-end="url(#ar)"/>
+
+  <!-- hand lane -->
+  <line x1="990" y1="525" x2="990" y2="613" class="ln" marker-end="url(#ar)"/>
+
+  <!-- arm 6 / hand 20 -->
+  <rect x="70" y="615" width="715" height="95" rx="10" class="box-p"/>
+  <text x="427" y="655" class="h mid">Arm: 6 numbers = target pose − current pose</text>
+  <text x="427" y="690" class="b mid">how far to move in this step</text>
+
+  <rect x="820" y="615" width="340" height="95" rx="10" class="box-p"/>
+  <text x="990" y="655" class="h mid">Hand: 20 numbers</text>
+  <text x="990" y="690" class="b mid">motor targets</text>
+
+  <line x1="211" y1="710" x2="211" y2="753" class="ln" marker-end="url(#ar)"/>
+  <line x1="990" y1="710" x2="990" y2="753" class="ln" marker-end="url(#ar)"/>
+
+  <!-- 26-D action -->
+  <rect x="70" y="745" width="1090" height="95" rx="10" class="box-a"/>
+  <rect x="90" y="755" width="242" height="38" rx="5" class="seg-arm"/>
+  <text x="211" y="780" class="h2 mid">arm 6</text>
+  <rect x="332" y="755" width="808" height="38" rx="5" class="seg-hand"/>
+  <text x="736" y="780" class="h2 mid">hand 20</text>
+  <text x="615" y="826" class="h mid">26-D action every 0.05 s</text>
+
+  <line x1="240" y1="840" x2="240" y2="878" class="ln" marker-end="url(#ar)"/>
+
+  <!-- controller -> physics -> window -->
+  <rect x="70" y="880" width="340" height="110" rx="10" class="box-c"/>
+  <text x="240" y="922" class="h mid">Controller</text>
+  <text x="240" y="958" class="b mid">arm OSC_POSE, hand servos</text>
+
+  <rect x="445" y="880" width="340" height="110" rx="10" class="box-c"/>
+  <text x="615" y="922" class="h mid">MuJoCo physics</text>
+  <text x="615" y="958" class="b mid">objects, arm and hand move</text>
+
+  <rect x="820" y="880" width="340" height="110" rx="10" class="box-c"/>
+  <text x="990" y="922" class="h mid">Window</text>
+  <text x="990" y="958" class="b mid">main view + close-ups</text>
+
+  <line x1="410" y1="935" x2="443" y2="935" class="ln" marker-end="url(#ar)"/>
+  <line x1="785" y1="935" x2="818" y2="935" class="ln" marker-end="url(#ar)"/>
+
+  <!-- closed loop -->
+  <polyline points="1160,935 1205,935 1205,155 1162,155" class="loop" marker-end="url(#ar)"/>
+
+  <!-- recorder -->
+  <polyline points="70,792 45,792 45,1072 68,1072" class="ln" marker-end="url(#ar)"/>
+  <rect x="70" y="1030" width="1090" height="90" rx="10" class="box-r"/>
+  <text x="615" y="1067" class="h mid">Recorder (every step)</text>
+  <text x="615" y="1100" class="b mid">state + action → demo file</text>
+</svg>

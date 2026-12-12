@@ -1,0 +1,17 @@
+# Rivanna env for avh_dp (python 3.9). torch/torchvision come from the CUDA 12.1 index first,
+# robomimic is installed with --no-deps (its full deps pull in simulators we do not use).
+numpy==1.24.4
+numba==0.58.1
+zarr==2.12.0
+numcodecs==0.10.2
+h5py==3.11.0
+hydra-core==1.2.0
+omegaconf==2.2.3
+einops==0.4.1
+dill==0.3.8
+threadpoolctl==3.5.0
+filelock==3.16.1
+tqdm==4.66.5
+pandas==2.0.3
+diffusers==0.11.1
+huggingface_hub==0.25.2

@@ -503,6 +503,9 @@ def run_libero_collect(
     log_root: Path = RUN_LOG_ROOT,
     device: Any = None,
     step_hook: Optional[Callable[[Any, Any], Optional[str]]] = None,
+    max_robot_s: Optional[float] = None,
+    record_every_attempt: bool = False,
+    mount_switch: bool = True,
 ) -> CollectResult:
     """Collect ``demos_per_task`` successes for each of ``tasks`` (skipping full ones).
 
@@ -514,6 +517,14 @@ def run_libero_collect(
     return a key to press (tests / headless smoke only; ``info`` has
     ``attempt``, ``step``, ``task_id``, ``mount`` and ``planner``, the
     planner's state).
+
+    Off by default (the agent-vs-human human entry turns them on):
+    ``max_robot_s`` ends an attempt as failed ("time limit N s") once the
+    robot time since the arm's first move passes it, the agent entry's rule
+    (robot time = control steps / control rate; the timer, the table's
+    ``time_s`` and the video clock then use it too). ``record_every_attempt``
+    records every attempt from its start (S does nothing then);
+    ``mount_switch=False`` turns M off (one hand mount for the whole run).
     """
 
     if suite not in PLANNER_SUITES:
@@ -528,6 +539,8 @@ def run_libero_collect(
         raise ValueError("planner must be one of {}".format(", ".join(PLANNER_BACKENDS)))
     if not np.isfinite(clearance_m) or not 0.0 <= clearance_m <= 0.2:
         raise ValueError("clearance must be within 0-0.2 m")
+    if max_robot_s is not None and not (np.isfinite(max_robot_s) and max_robot_s > 0.0):
+        raise ValueError("the time limit must be a positive number of seconds")
     low_speed, high_speed = PLANNER_SPEED_RANGE_M_S
     if not np.isfinite(planner_speed_m_s) or not low_speed <= planner_speed_m_s <= high_speed:
         raise ValueError("planner speed must be within {:g}-{:g} m/s".format(low_speed, high_speed))
@@ -631,11 +644,21 @@ def run_libero_collect(
                 commands.put(("rays", 0))
             return
         if key in (ord(MOUNT_SWITCH_KEY), ord(MOUNT_SWITCH_KEY.upper())):
+            if not mount_switch:
+                if now - last_key_at.get(MOUNT_SWITCH_KEY, -10.0) > 2.0:
+                    print("M is off in this collection (hand mount {} only)".format(mount))
+                last_key_at[MOUNT_SWITCH_KEY] = now
+                return
             if now - last_key_at.get(MOUNT_SWITCH_KEY, -10.0) >= MOUNT_SWITCH_REPEAT_S:
                 last_key_at[MOUNT_SWITCH_KEY] = now
                 commands.put(("mount", 0))
             return
         if key in (ord(RECORD_KEY), ord(RECORD_KEY.upper())):
+            if record_every_attempt:
+                if now - last_key_at.get(RECORD_KEY, -10.0) > 2.0:
+                    print("every attempt is recorded in this collection; S does nothing")
+                last_key_at[RECORD_KEY] = now
+                return
             if now - last_key_at.get(RECORD_KEY, -10.0) >= RECORD_REPEAT_S:
                 commands.put(("record", 0))
             last_key_at[RECORD_KEY] = now  # every press, so a held key (auto-repeat) toggles once
@@ -737,6 +760,20 @@ def run_libero_collect(
             video.discard()
             discarded.append(video)
             video = None  # nothing is recorded until S
+        if record_every_attempt and tri_view is not None:
+            video = new_video()  # from the attempt's start (frames before the first move: the video's preroll)
+            log.event({"event": "video_record", "attempt": attempt["number"], "recording": True, "started": False,
+                       "step": 0, "every_attempt": True, "timestamp_monotonic_s": time.monotonic()})
+
+    def robot_seconds() -> float:
+        """Robot time since the arm's first move (control steps / control rate; 0 before it): the agent's clock."""
+        if recorder is None or recorder.first_input_step is None:
+            return 0.0
+        return (recorder.steps - recorder.first_input_step) / float(config.control_hz)
+
+    def attempt_clock(wall_elapsed_s: float) -> float:
+        """The timer the operator sees (panel, table, video): robot time under a time limit, else wall time."""
+        return robot_seconds() if max_robot_s is not None else wall_elapsed_s
 
     def next_layout_index() -> int:
         """Past every layout this task used before (table) or this run (also ones left with R before a move)."""
@@ -753,18 +790,21 @@ def run_libero_collect(
                 "failed": counts["failed"], "targets": [note.get("target") for note in notes if note["event"] == "request"],
                 "steps": recorder.planner_steps if recorder is not None else 0}
 
+    def new_video() -> AttemptVideo:
+        return AttemptVideo(
+            videos_dir, fps=float(config.control_hz), title="TASK {}: {}".format(task_id, languages[task_id]),
+            subtitle="{} | attempt {} | hand mount {}".format(suite, attempt["number"], mount),
+            stale_frame=attempt.get("stale_frame"),
+            work_dir=log.path,  # recorded in the run log; into videos/ only when the attempt ends
+        )
+
     def toggle_recording() -> None:
         """S: record the open attempt from now on (saved when it ends); S again: stop and delete that recording."""
         nonlocal video
         if not attempt.get("open"):
             return
         if video is None:
-            video = AttemptVideo(
-                videos_dir, fps=float(config.control_hz), title="TASK {}: {}".format(task_id, languages[task_id]),
-                subtitle="{} | attempt {} | hand mount {}".format(suite, attempt["number"], mount),
-                stale_frame=attempt.get("stale_frame"),
-                work_dir=log.path,  # recorded in the run log; into videos/ only when the attempt ends
-            )
+            video = new_video()
         else:
             video.discard()  # ffmpeg stopped, the file deleted
             discarded.append(video)
@@ -776,17 +816,17 @@ def run_libero_collect(
                                       "(S again: cancel)" if video is not None else "recording cancelled, nothing saved"))
 
     def end_attempt(why: str, *, success: bool = False, duration: Optional[float] = None,
-                    demo_path: Optional[Path] = None) -> None:
+                    demo_path: Optional[Path] = None, timed_out: bool = False) -> None:
         """Close the open attempt: its video (if S started one), its CSV row, the run log."""
         nonlocal video
         if not attempt.get("open") or recorder is None:
             return
         attempt["open"] = False
-        outcome = "success" if success else attempt_outcome(recorder.started, why)
+        outcome = "success" if success else "failed" if timed_out else attempt_outcome(recorder.started, why)
         now = time.perf_counter()
         time_s = duration if success else (
-            round(recorder.elapsed_s(now - attempt["wall_start"]), 3) if recorder.started else None)
-        ended_by = why if success else ended_by_text(why)
+            round(attempt_clock(recorder.elapsed_s(now - attempt["wall_start"])), 3) if recorder.started else None)
+        ended_by = why if success or timed_out else ended_by_text(why)
         flagged = disturb.flagged() if disturb else []
         clip, video = video, None
         video_name = ""
@@ -931,6 +971,7 @@ def run_libero_collect(
             "placement_index": attempt["placement_index"], "base_seed": seed,
             "first_input_step": recorder.first_input_step, "num_steps": recorder.steps, "settle": dict(settle_info),
             "duration_s": final_duration, "wall_duration_s": wall_duration, "total_s": total_s,
+            "time_limit_s": max_robot_s,  # robot time since the first move; None = no limit
             "disturbed_objects": disturb.flagged(),
             "disturb_limits": {"move_m": DISTURB_MOVE_M, "tilt_deg": DISTURB_TILT_DEG},
             "arm_owner_codes": list(ARM_OWNERS),
@@ -1046,8 +1087,12 @@ def run_libero_collect(
             "video": {"folder": str(videos_dir), "source": "the view window as shown (webcam inset included)",
                       "fps": float(config.control_hz), "width": VIDEO_WIDTH, "crf": VIDEO_CRF,
                       "preset": VIDEO_PRESET, "preroll_s": PREROLL_S, "result_hold_s": RESULT_HOLD_S,
-                      "recorded_from_key": RECORD_KEY},
+                      "recorded_from_key": RECORD_KEY, "every_attempt": bool(record_every_attempt)},
             "save_demos": bool(save_demos), "demo_root": str(demo_store.root) if demo_store is not None else None,
+            "time_limit": None if max_robot_s is None else {
+                "robot_s": max_robot_s, "clock": "control steps since the arm's first move / control rate",
+                "outcome": "failed", "ended_by": "time limit {:g} s".format(max_robot_s)},
+            "mount_switch": bool(mount_switch),
         })
         print("LIBERO {} collection: tasks {} | {} demos each | hand mount {} ({}) | planner: {}, up to {:.2f} m/s".format(
             suite, ",".join(str(t) for t in tasks), demos_per_task, mount, MOUNT_TEXT[mount], planner_backend,
@@ -1055,10 +1100,17 @@ def run_libero_collect(
         print("task {} ({} of {} successes): {}".format(task_id, table.success_count(task_id), demos_per_task,
                                                         languages[task_id]))
         print("targets:\n" + scene.table())
-        print("Keys (simulator window): 1-9 approach a target | 0 cancel | L fingertip rays | M switch hand mount "
-              "(same layout) | S record this attempt from now | R new layout | Q quit. R / M count as a failure once "
-              "the arm moved. Moving the SpaceMouse stops the planner and takes over.")
-        print("Data: {} (attempts.csv + videos/; a video only for attempts where you pressed S)".format(suite_root))
+        print("Keys (simulator window): 1-9 approach a target | 0 cancel | L fingertip rays | {}{}R new layout | "
+              "Q quit. R{} count{} as a failure once the arm moved. Moving the SpaceMouse stops the planner and takes "
+              "over.".format("M switch hand mount (same layout) | " if mount_switch else "",
+                             "" if record_every_attempt else "S record this attempt from now | ",
+                             " / M" if mount_switch else "", "" if mount_switch else "s"))
+        if max_robot_s is not None:
+            print("Time limit: {:g} s of robot time from the arm's first move; over it the attempt is a failure "
+                  "and the next layout loads.".format(max_robot_s))
+        print("Data: {} (attempts.csv + videos/; {})".format(
+            suite_root, "every attempt is recorded" if record_every_attempt
+            else "a video only for attempts where you pressed S"))
         if demo_store is not None:
             print("Raw demos: {}".format(demo_store.root))
         started = previous = clock.restart()
@@ -1186,18 +1238,19 @@ def run_libero_collect(
                            "by": owner, "timestamp_monotonic_s": tick})
             disturbed = disturb.update(object_poses(env, other_objects))
             elapsed = recorder.elapsed_s(loop_start - attempt["wall_start"])
+            shown = attempt_clock(elapsed)
             tri_view.panel_lines = tuple(collection_panel(
                 task_id=task_id, language=languages[task_id], labels=monitor.labels, status=monitor.status,
                 started=recorder.started, met_before_start=monitor.hold.met_before_start,
-                hold_count=monitor.hold.count, hold_steps=monitor.hold.hold_steps, elapsed_s=elapsed,
+                hold_count=monitor.hold.count, hold_steps=monitor.hold.hold_steps, elapsed_s=shown,
                 disturbed=disturbed, saved=cached["saved"], target=demos_per_task, rate_text=cached["rate"],
-                recording=video is not None,
+                recording=None if record_every_attempt else video is not None, limit_s=max_robot_s,
             ))
             visual = tri_view.update(env, status_text="COLLECT {} {} | demo {} of {} | mount {} | {} | hand={} | rays {}".format(
                 suite, task_id, min(cached["saved"] + 1, demos_per_task), demos_per_task, mount, planner.status(),
                 hand_state, "on" if rays.enabled else "off"))
             if video is not None:  # the window as shown; the timer runs from the first move
-                video.push(tri_view.last_frame, elapsed if recorder.started else None)
+                video.push(tri_view.last_frame, shown if recorder.started else None)
             if visual.get("closed"):
                 keyboard.feed("q", source="views")
             loop_periods.append(max(period, 1e-9))
@@ -1222,24 +1275,25 @@ def run_libero_collect(
                 # The time shown and tabled is the timer the operator watched (wall clock since the first
                 # move), the same for every result; the raw demo also keeps the step count's time.
                 wall_duration = round(elapsed, 3)
+                shown_duration = final_duration if max_robot_s is not None else wall_duration  # robot time under a limit
                 total_s = round(time.perf_counter() - attempt["wall_start"], 3)
                 number = cached["saved"] + 1
                 reset_feedback.begin(tri_view, label="success", notice="SUCCESS - {}/{} for this task ({:.1f} s)\n"
                                      "next layout loading - R is ignored until the scene is back".format(
-                                         number, demos_per_task, wall_duration))
+                                         number, demos_per_task, shown_duration))
                 path = None
                 if demo_store is not None:  # --save-demos: the raw simulator demo for training later
                     path = demo_store.save_demo(task_id, recorder.arrays(flat_state(env)),
                                                 demo_attrs(final_duration, wall_duration, total_s), model_xml)
                     result.demos.append(path)
                 end_attempt("goal held {:.1f} s".format(monitor.hold.hold_steps / float(config.control_hz)),
-                            success=True, duration=wall_duration, demo_path=path)
+                            success=True, duration=shown_duration, demo_path=path)
                 result.successes += 1
                 if task_id not in result.tasks_touched:
                     result.tasks_touched.append(task_id)
                 flagged = disturb.flagged()
                 print("SUCCESS task {} ({:.1f} s, {} steps{}){}{}".format(
-                    task_id, wall_duration, recorder.steps,
+                    task_id, shown_duration, recorder.steps,
                     ", planner {} steps".format(recorder.planner_steps) if recorder.planner_steps else "",
                     " | moved: " + ", ".join(describe_disturbance(entry) for entry in flagged) if flagged else "",
                     " | demo " + path.relative_to(demo_store.root).as_posix() if path is not None else ""))
@@ -1265,6 +1319,18 @@ def run_libero_collect(
                                "timestamp_monotonic_s": time.monotonic()})
                 else:
                     next_placement()
+                previous = clock.restart()
+                continue
+            if max_robot_s is not None and recorder.started and robot_seconds() > max_robot_s:
+                # The agent entry's rule: over the robot-time limit = failed, at once (a success first, if both).
+                limit_text = "time limit {:g} s".format(max_robot_s)
+                stop_planner("time limit")
+                log.event({"event": "time_limit", "attempt": attempt["number"], "robot_s": robot_seconds(),
+                           "limit_s": max_robot_s, "timestamp_monotonic_s": time.monotonic()})
+                end_attempt(limit_text, timed_out=True)
+                reset_feedback.begin(tri_view, label="time limit", notice="TIME LIMIT - {:g} s, a failure\n"
+                                     "next layout loading - R is ignored until the scene is back".format(max_robot_s))
+                next_placement()
                 previous = clock.restart()
                 continue
             clock.wait()
