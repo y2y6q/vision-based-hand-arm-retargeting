@@ -1,6 +1,5 @@
 #!/bin/bash
 #SBATCH -J avh_eval
-#SBATCH -A lia-lab-members
 #SBATCH -p gpu-a40,gpu-a6000,gpu-a100-40,gpu-a100-80,gpu-rtxpro6000,gpu-v100,interactive-rtx3090
 #SBATCH --gres=gpu:1
 #SBATCH -c 4
@@ -9,8 +8,8 @@
 #SBATCH -o /scratch/%u/avh_eval/logs/%x_%A_%a.out
 #
 # The formal evaluation, one policy per array task; numbers as in eval_policies.py --list
-# (submit from a shell without conda):
-#   sbatch --array=1-16 /scratch/$USER/avh_eval/code/experiments/agent_vs_human/dp_eval/rivanna/eval_one.slurm
+# (submit from a shell without conda; pass your Slurm allocation with -A):
+#   sbatch -A <allocation> --array=1-16 /scratch/$USER/avh_eval/code/experiments/agent_vs_human/dp_eval/rivanna/eval_one.slurm
 # Each policy gets its own folder results/seed2030_<N>layouts/<policy>/ (attempts.csv, summary.csv,
 # run_info.json, states/ of every attempt; videos are drawn later on the laptop with --render-states).
 # Submitting the same task again continues where it stopped. After all tasks (login node, conda env active):
