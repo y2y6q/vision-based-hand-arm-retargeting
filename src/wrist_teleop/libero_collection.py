@@ -764,13 +764,16 @@ def share_collection(suite_root: Path, share_dir: Path, suite: str) -> list[Path
 def collection_panel(*, task_id: int, language: str, labels: Sequence[str], status: Sequence[bool],
                      started: bool, met_before_start: bool, hold_count: int, hold_steps: int, elapsed_s: float,
                      disturbed: Sequence[dict[str, Any]], saved: int, target: int, rate_text: str,
-                     recording: Optional[bool] = None) -> list[tuple[str, tuple[int, int, int]]]:
+                     recording: Optional[bool] = None,
+                     limit_s: Optional[float] = None) -> list[tuple[str, tuple[int, int, int]]]:
     """The lines of the live collection panel, each with its RGB colour.
 
     ``recording``: whether S started a video of this attempt (no line when
-    ``None``).
+    ``None``). ``limit_s``: the attempt's time limit, shown next to the timer
+    (none when ``None``).
     """
 
+    limit = "" if limit_s is None else " / {:g} s".format(float(limit_s))
     lines: list[tuple[str, tuple[int, int, int]]] = [("TASK {}: {}".format(task_id, language), WHITE)]
     for label, ok in zip(labels, status):
         lines.append(("[OK] " + label if ok else "[--] " + label, GREEN if ok else GREY))
@@ -778,11 +781,13 @@ def collection_panel(*, task_id: int, language: str, labels: Sequence[str], stat
         if met_before_start:
             lines.append(("goal already met before the first move - press R", AMBER))
         else:
-            lines.append(("waiting for the SpaceMouse / 1-9 - the timer starts on the first move", AMBER))
+            lines.append(("waiting for the SpaceMouse / 1-9 - the timer starts on the first move{}".format(
+                "" if limit_s is None else " ({:g} s limit)".format(float(limit_s))), AMBER))
     elif hold_count > 0:
-        lines.append(("SUCCESS {}/{} - hold still   {:.1f} s".format(hold_count, hold_steps, elapsed_s), GREEN))
+        lines.append(("SUCCESS {}/{} - hold still   {:.1f}{}".format(hold_count, hold_steps, elapsed_s, limit or " s"),
+                      GREEN))
     else:
-        lines.append(("running   {:.1f} s".format(elapsed_s), WHITE))
+        lines.append(("running   {:.1f}{}".format(elapsed_s, limit or " s"), WHITE))
     if recording is not None:
         lines.append(("REC  recording, saved when this attempt ends   S: cancel", RED) if recording
                      else ("not recording   S: record this attempt from now", GREY))

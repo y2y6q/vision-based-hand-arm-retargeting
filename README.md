@@ -1,46 +1,63 @@
 # Vision-Based Hand-Arm Retargeting
 
-**Driving a simulated robot arm and a dexterous robot hand with a SpaceMouse and a laptop webcam.**
+**Low-cost dexterous teleoperation with a SpaceMouse and a webcam, and a controlled comparison of human and AI-agent demonstrations for imitation learning.**
 
 <p align="center">
-  <a href="docs/media/libero_spatial_bowl_on_plate.mp4"><img src="docs/media/libero_spatial_bowl_on_plate.gif" width="100%" alt="Panda arm with a Shadow Hand putting a black bowl on a plate in a LIBERO scene, one of my data-collection attempts"></a>
+  <a href="docs/media/libero_spatial_bowl_on_plate.mp4"><img src="docs/media/libero_spatial_bowl_on_plate.gif" width="100%" alt="Franka Panda with a Shadow Hand placing a black bowl on a plate in a LIBERO scene, teleoperated with a SpaceMouse and a webcam"></a>
   <br>
-  <sub>One of my data-collection attempts (2026-11-11), LIBERO's "pick up the black bowl from table center and place it on the plate". Key 1 has a small planner bring the hand over the bowl, a short SpaceMouse nudge and my right hand in the little webcam window do the grasp, key 5 carries the bowl over the plate, I open my hand, and LIBERO's own success check fires at 7.7 s. 2x speed; click for three attempts in a row at real speed. The pixel blob in the webcam window is my face.</sub>
+  <sub>A human-teleoperated demonstration of the LIBERO-Spatial task "pick up the black bowl from table center and place it on the plate". A number key sends the approach planner to the bowl, the operator completes the grasp with the SpaceMouse and the webcam-tracked hand (inset, face pixelated), and LIBERO's success check fires at 7.7 s. GIF at 2× speed; click for three consecutive attempts at real speed.</sub>
 </p>
 
-Hi, I'm Eason, a master's student at UVA, and this is my teleoperation playground in Prof. Yen-Ling Kuo's LIVE Robotics Lab. The question behind it is pretty simple: how far can you get controlling a robot hand with stuff that's already on your desk? No data glove, no mocap suit, no VR headset. Just a 3Dconnexion SpaceMouse and a webcam.
+This repository contains two connected pieces of work, developed in Prof. Yen-Ling Kuo's LIVE Robotics Lab at the University of Virginia:
 
-The setup, in one breath:
+1. **A teleoperation system** that drives a simulated Franka Panda arm and a five-fingered Shadow Hand (20 actuators) with commodity hardware only: a 3Dconnexion SpaceMouse moves the arm and a laptop webcam tracks the operator's fingers. No data glove, motion capture or VR headset is required.
+2. **A study of demonstration sources.** Because the system exposes a well-defined command interface, a large language model agent (Claude Sonnet 5.5) can operate the same simulation. We collected 800 successful demonstrations on four LIBERO tasks from a human operator and from the agent acting through three different interfaces, trained 16 Diffusion Policies, and analyzed which data the policies could learn from.
 
-- the **SpaceMouse** moves the arm (a Franka Panda, sometimes a Kinova Jaco);
-- the **webcam** watches my right hand with MediaPipe, and my finger pose gets copied ("retargeted") onto a robot hand: Allegro (4 fingers), Shadow (5 fingers), or a simpler gripper;
-- lately I've been trying to drop the SpaceMouse and do **everything from the webcam**, so where my hand is also moves the arm. That part is still in progress.
+All experiments run in simulation (robosuite + MuJoCo, with LIBERO scenes and success checks) on a Windows laptop; policies were trained on UVA's Rivanna cluster.
 
-It all runs in simulation (robosuite + MuJoCo, plus scenes from the LIBERO benchmark) on a Windows laptop.
+## Highlights
 
-### The one rule: no shared control
-
-The robot never helps. No auto-grasp, no snapping to objects, no "smart" correction of my motion: the human's weight is 1. Safety code may slow a command down or refuse it, but it never moves the robot on its own. I even removed two convenience features (a precision mode and a "only rotate around the vertical axis" mode) because they quietly changed how my hand maps onto the robot. If a grasp fails, that's on me and on the interface, and the interface is the thing I actually want to study.
-
-One experiment is deliberately different and lives in its own scripts: an approach planner I call with a number key (more below), which my data-collection script uses too. It only moves when I ask, it never mixes with my input, and the moment I touch the SpaceMouse it stops and the arm is mine again. The lab doesn't count that kind of hand-over as shared control, and the regular entries stay pure teleop.
+- **System.** SpaceMouse arm control through `OSC_POSE`, webcam finger control through MediaPipe and a DexPilot-style retargeting adapted to the Shadow Hand, a number-key approach planner, and a fixed 20 Hz control loop. A human operator succeeded in 80% of collection attempts on the four study tasks.
+- **Study.** Four demonstration sources (Agent-Teleop, Agent-Knobs, Agent-Direct, Human) × four tasks × 50 successful demonstrations, 16 Diffusion Policies, each evaluated on the same 50 unseen layouts.
+- **Findings.**
+  - The interface given to the agent can decide whether its data is learnable at all. On the butter task, policies trained on data from two agent interfaces succeed 0% of the time, although the agent completed the task in 60–67% of collection attempts.
+  - A successful demonstration does not guarantee a good policy. Agent-Teleop had the highest ketchup collection success (98%) but its ketchup policy reached only 38%.
+  - The agent grasps more consistently than the human, yet neither grasp consistency nor established data-quality metrics shows a detectable association with policy success. Collection difficulty is the strongest correlate.
 
 ## Demos
 
-All recorded by me, trimmed, with the faces in the webcam window pixelated. The GIFs are sped up; click one for the MP4.
-
-### November: collecting LIBERO demos
+### Human teleoperation
 
 <p align="center">
-  <a href="docs/media/libero_object_soup_collect.mp4"><img src="docs/media/libero_object_soup_collect.gif" width="49%" alt="Panda + Shadow Hand putting an alphabet soup can into a basket in LIBERO, recorded by the collection script with a timer on top"></a>
+  <a href="docs/media/libero_object_soup_collect.mp4"><img src="docs/media/libero_object_soup_collect.gif" width="49%" alt="Panda + Shadow Hand putting an alphabet soup can into a basket in LIBERO, recorded by the collection tool"></a>
   <a href="docs/media/libero_object_tomato_sauce_x3.mp4"><img src="docs/media/libero_object_tomato_sauce_x3.gif" width="49%" alt="Panda + Shadow Hand putting a tomato sauce can into a basket three times in a row in LIBERO"></a>
 </p>
 
-- **Alphabet soup into the basket** (libero_object, 2026-11-10). This one is the collection script's own recording, so it has the timer on top and the green SUCCESS at 14.1 s. GIF at 2x; the MP4 is 1920x1088 at real speed.
-- **Tomato sauce, the last three of ten** (libero_object, 2026-11-11): 8.7, 8.6 and 8.4 s, then "all tasks done". GIF at 4x; the MP4 is a 720p screen capture at real speed.
+<sub>Left: a recording made by the collection tool itself, with the robot-time clock on top and the result banner at the end (GIF 2×). Right: three consecutive tomato-sauce attempts of 8.7, 8.6 and 8.4 s (GIF 4×). Red lines are rays cast straight down from each fingertip; they help judge height above an object.</sub>
 
-All of these attempts go the same way. A number key sends the planner to the object, I bring the hand down the last bit with the SpaceMouse and close my real hand, a second key carries the object over the basket or plate, and I open my hand. In the quick ones the planner does most of the travel (4-6 s of an 8 s attempt) and the SpaceMouse about a second; the fingers are always mine. The red lines are rays going straight down from each fingertip (`L` turns them off).
+### AI agent as the demonstrator
 
-### October: first versions
+<p align="center">
+  <a href="docs/media/agent_teleop_bowl.mp4"><img src="docs/media/agent_teleop_bowl.gif" width="32%" alt="Claude operating the robot through the Agent-Teleop interface on the bowl task"></a>
+  <a href="docs/media/agent_knobs_bowl.mp4"><img src="docs/media/agent_knobs_bowl.gif" width="32%" alt="Claude operating the robot through the Agent-Knobs interface on the bowl task"></a>
+  <a href="docs/media/agent_direct_bowl.mp4"><img src="docs/media/agent_direct_bowl.gif" width="32%" alt="Claude operating the robot through the Agent-Direct interface on the bowl task"></a>
+</p>
+
+<sub>Claude Sonnet 5.5 completing the bowl task on the same layout through the three interfaces: Agent-Teleop (8.0 s), Agent-Knobs (11.6 s) and Agent-Direct (9.8 s of robot time). The simulation pauses while the model reasons, so the clips show robot time only. The on-screen labels use the internal names 1A, 1B and 2. GIFs at 4×; click for MP4.</sub>
+
+### Policy rollouts
+
+<p align="center">
+  <a href="docs/media/policy_butter_agent_teleop.mp4"><img src="docs/media/policy_butter_agent_teleop.gif" width="24%" alt="Diffusion Policy trained on Agent-Teleop butter data timing out"></a>
+  <a href="docs/media/policy_butter_agent_knobs.mp4"><img src="docs/media/policy_butter_agent_knobs.gif" width="24%" alt="Diffusion Policy trained on Agent-Knobs butter data timing out"></a>
+  <a href="docs/media/policy_butter_agent_direct.mp4"><img src="docs/media/policy_butter_agent_direct.gif" width="24%" alt="Diffusion Policy trained on Agent-Direct butter data succeeding"></a>
+  <a href="docs/media/policy_butter_human.mp4"><img src="docs/media/policy_butter_human.gif" width="24%" alt="Diffusion Policy trained on human butter data succeeding"></a>
+</p>
+
+<sub>Diffusion Policies trained on each source's butter demonstrations, on layouts never seen in training. From left to right: Agent-Teleop and Agent-Knobs (0% success over 50 layouts; both time out at 30 s), Agent-Direct (76%) and Human (74%). The two small images in the lower left are the policy's own camera inputs. GIFs at 4×; click for MP4.</sub>
+
+<details>
+<summary>Earlier prototypes (Allegro Hand, grippers, Jaco)</summary>
 
 <p align="center">
   <a href="docs/media/libero_shadow_pick_place.mp4"><img src="docs/media/libero_shadow_pick_place.gif" width="24%" alt="Panda + Shadow Hand picking up a bowl in LIBERO"></a>
@@ -49,182 +66,221 @@ All of these attempts go the same way. A number key sends the planner to the obj
   <a href="docs/media/jaco3_cube_lift.mp4"><img src="docs/media/jaco3_cube_lift.gif" width="24%" alt="Jaco + three-finger gripper lifting a cube"></a>
 </p>
 
-Recorded on 2026-10-22. GIFs at 4x (Allegro 3x), MP4s at half that. From left to right:
-
-- **Panda + Shadow Hand** in a LIBERO kitchen scene, SpaceMouse and webcam only, no planner yet.
-- **Panda + Allegro Hand.** Grab the cube, lift it. Arm from the SpaceMouse, fingers from the webcam. Getting the thumb to actually pinch took the longest.
-- **Panda + Robotiq 3-finger gripper** in the same LIBERO scene as the Shadow clip. Hold one SpaceMouse button to close, the other to open.
-- **Jaco + 3-finger gripper** lifting a cube, after I sped up its gripper.
-
-To be upfront: LIBERO's official success check didn't fire in any of the October runs. The task wants the bowl on the plate; in the Shadow clip I put it on the stove. The November clips are official successes.
-
-## How it works, roughly
-
-### Arm: SpaceMouse
-
-The SpaceMouse gives six numbers per tick: push/pull along three axes and twist around three. I map them relative to the camera you're looking through, so pushing forward always means "into the screen", whatever the robot's base frame thinks. After deadzones and a bit of filtering, each tick becomes a small pose step for robosuite's operational-space controller (`OSC_POSE`). Let go and the target pose freezes, so the arm doesn't keep creeping.
-
-### Fingers: webcam
-
-MediaPipe gives 21 keypoints on my hand every frame. There are two ways to turn those into robot finger angles:
-
-1. **A hand-written mapping (`curl-pinch`).** Measure how bent each of my fingers is, plus how close my thumb tip is to each fingertip, and drive the robot fingers from that. Simple, predictable, and surprisingly good at pinches.
-2. **[dex-retargeting](https://github.com/dexsuite/dex-retargeting)** (vector and DexPilot optimizers), which solves for the robot joint angles whose fingertip geometry looks most like mine. It lives in its own Python environment, so the teleop loop talks to it through a side process.
-
-### Webcam-only mode (work in progress)
-
-Here one webcam controls both the arm and the fingers. From a single RGB image the code estimates where my wrist is in 3-D, in meters, using the shape of my palm as a ruler. Then:
-
-- moving my hand in any direction (left/right, up/down, toward/away from the camera) moves the robot like a mouse pointer: slow hand, fine motion; fast hand, bigger jumps. Still hand, still robot;
-- turning my palm turns the robot hand, but only while my hand isn't sliding around, so moving doesn't accidentally twist it;
-- showing my left hand is a clutch, like lifting a mouse off the mousepad: the robot holds still while I reset my right hand;
-- after a pause or when the camera loses my hand, the robot waits until my hand is held still again, then carries on from where it is.
-
-![Operator screen of the webcam-only mode](docs/media/camera_only_operator_views.jpg)
-
-<sub>The operator screen for the webcam-only mode: the main view, a top view and a side view (orthographic, so distances don't lie), and the webcam preview with a safe zone and a depth gauge. This shot is from a scripted test hand, not a real run.</sub>
-
-### Approach planner (experiment, its own script)
-
-My professor suggested trying a motion planner for the approach, so this script hands just that one step to a planner. Every object gets a small number on screen. I press the number, and the planner moves the arm until the hand sits over the object, lowest fingertip 2 cm above its top, wrist orientation unchanged. With the palm facing down it lines up the roots of the robot hand's index, middle and ring fingers with the object, so the object ends up under the base of the fingers. Until 2026-11-10 it aimed with the point between the thumb tip and the index/middle tips, which left the object under the fingertips, and I had to nudge the hand about 5 cm forward after every approach. With the fingers pointing down it still uses that thumb/fingertip point. Then I take over with the SpaceMouse for the fine approach and the grasp. The webcam drives the fingers the whole time.
-
-How it picks a path: it first tries plain straight routes (lift, slide over, come down; or one diagonal line to just above the object, then down). It walks the whole arm along each route in 1 cm steps with the hand's orientation held fixed, and checks that no part of the robot gets within 1.5 cm of anything in the scene (0.5 cm in the last stretch right above the object). The first route that passes is the plan, usually found in 20-50 ms. Only when every straight route is blocked or out of reach does it hand the problem to OMPL's RRT-Connect, which searches over the seven arm joints but keeps the hand within about 30 degrees of its orientation.
-
-Knobs: `--sim-speed 0.6` runs the simulation in slow motion (30 ms of sim time per 50 ms real tick), `--planner-speed` sets how fast the planner moves the hand (0.3 m/s by default), and `M` swaps the hand between fingers-down and palm-parallel-to-the-table while the program runs (the task starts over).
-
-### Collecting LIBERO demos (its own script)
-
-Next step is data, so this script is the planner entry (number keys, fingertip rays, `M` for the mount) with the bookkeeping around it. The planner still only moves the arm after I press a number and drops out the moment I touch the SpaceMouse. The task's own success conditions from its BDDL file sit in the corner of the main view, one line each, green once they hold. When LIBERO's official check has held for half a second it counts as a success, the objects get a new random layout, and after 10 successes it moves on to the next task. The layouts come from LIBERO's own placement regions, not the 50 official start states, which I'm keeping for evaluation. Every attempt I start gets logged, so the success rate falls out for free. `R` gives up on a layout (counts as a failure once the arm has moved), `M` swaps the hand mount and keeps the layout.
-
-What it writes is deliberately small: one CSV with a row per attempt (result, time, layout, mount, what ended it) and screen recordings of the attempts I want to keep. Pressing `S` starts recording the current attempt from that moment until it ends (press it before I start moving and I get the whole attempt), pressing it again cancels, and without `S` nothing gets recorded at all. The recording is just the window I'm looking at, webcam inset included, with a big timer on top and SUCCESS / FAILED / QUIT at the end, and it only shows up in the videos folder once it's finished. Raw simulator demos for training are opt-in (`--save-demos`); a separate script turns those into a LIBERO-format dataset. It can also copy the CSV and the videos into a folder that OneDrive syncs, so I can post one link in the lab Slack. The close-up is the planner entry's close-up after two presses of `V` (camera on the robot's left, looking at the hand), locked there and flipped left-right because that's easier for me to steer by. Nothing else about it changed.
-
-## Stuff I learned the hard way
-
-**The drift wasn't the SpaceMouse.** For a while the arm slid around, up to 11 cm, just from me moving the fingers. My first suspect was the SpaceMouse. The real cause: every step the controller re-anchored its goal to wherever the wrist actually was, and the point it tracked wasn't rigid, so small errors kept piling up. Holding a fixed desired pose and moving the control point onto a rigid tool frame took the drift from **109 mm to 0.26 mm**.
-
-**The sim was slow for boring reasons.** The LIBERO loop ran at 8 Hz, which makes teleop feel like steering a boat. The culprits: rendering a camera image nobody used, Python's `sleep` on Windows oversleeping by about 14 ms per call, and resizing a big frame for display. With those fixed it runs at about 21 Hz.
-
-**The Panda's elbow singularity isn't where I thought.** I assumed the arm goes singular when the elbow (joint 4) hits its straight limit at −0.07 rad. Because of small offsets between the Panda's links, it actually loses a direction of motion around **−0.47 rad**. Once the safety margin sat in the right place (keep joint 4 below −0.82 rad, which costs about 1 cm of reach), I could delete my "auto-escape" code. Good riddance: a robot backing itself out of trouble is exactly the kind of help I don't want.
-
-**A joystick for depth was a bad idea.** My first version treated depth like a joystick: hold your hand closer to the camera than where you started and the robot keeps moving away. In the first real-hand test the arm kept speeding toward the far side of the table while my hand was basically still. My hand had drifted about 4 cm closer without me noticing, and a slow depth filter kept the estimated offset growing for a while after I stopped. The logs also showed that every time tracking restarted, it grabbed the "neutral" depth while my hand was still moving back into place, so the arm drove off on its own. Now depth works like the other directions, and tracking only restarts from a hand that has settled.
-
-**Thumbs are the hard part.** Four fingers mostly just curl. The thumb has to swing across the palm to meet them. Just bending the Allegro's thumb joints left its tip about 3 cm from the index fingertip in a "pinch". Blending in a proper opposition pose (and later a continuous "how far across the palm is my thumb" value) gets it to about 1.7 cm, basically touching.
-
-**My first planner flipped the hand around.** In the first real session with it, about half of the plans failed, and a few of the successful ones swung the whole hand around while I was carrying something. The logs had three separate reasons. After I'd twisted the wrist, a joint sat right on its limit, and the planner threw out that start pose before searching at all. The goal kept my wrist orientation, which the fingers-down hand often just can't reach. And when the inverse kinematics found no solution near the current arm posture, it tried random restarts, and some landed on a completely different arm configuration, so the path in between rotated everything (6-8 rad of total joint motion). It also kept no safety distance, which is how the hand clipped the milk carton on its way to the butter. Trying the boring straight routes first, holding the orientation fixed and following the arm step by step so it can't jump to another configuration, plus real clearance, fixed all of that in simulation.
-
-**How the hand is mounted matters a lot.** I sampled 90 palm-down poses over the table. From the start posture the arm reaches 71-84 of them with the hand mounted palm-parallel, but only 16-68 with the fingers-down mount, which first has to turn the wrist by about 100-120 degrees and then sits within 0.1 rad of a joint limit. That matches the jumpy wrist I noticed. The palm-parallel mount has its own catch: the hand sticks out about 12 cm in front of the wrist, so for objects close to the robot base the elbow runs out of fold and only the OMPL fallback gets there.
-
-**Random layouts drop things.** My first test of the collection script flagged two bottles as knocked over that nothing had touched. LIBERO places objects a few centimeters above the table and lets them fall, and they can shift 5-10 cm in the first second. Each attempt now waits until everything has landed before it starts.
-
-**The SpaceMouse went deaf after every new layout.** While collecting, I'd press 1, the planner would park the hand over the ketchup, and then the SpaceMouse did nothing for three or four seconds. On every new layout the input code clears its state, so an old push can't leak into the new scene, but it also threw away the zero point it had learned at startup. Learning it again takes eight quiet reports in a row, and my SpaceMouse Wireless sends nothing at all while nobody touches it, while a real push stops being quiet after a report or two. So it only caught up when my hand happened to rest on it lightly. The zero point belongs to the device, not the scene, so now it survives a new layout. In the logs, the time from the planner parking the hand to the SpaceMouse actually moving it went from a median of 3.2 s (15 approaches before the fix) to 0.34 s (40 after).
-
-**Opening the CSV killed the program.** Twice in a row the collection script quit right after the first success, without a word. The attempts table was open in WPS, which locks the file, so the new row had to wait in memory. That part is by design. But the warning about it went to stderr, and stderr was broken: MediaPipe imports sounddevice, sounddevice briefly points the process's stderr at NUL and back while it starts PortAudio, and Python 3.8's console stderr keeps the old, now closed handle. The warning raised, the error handler's own message raised again, and the program died silently. Tests never caught it because there stderr isn't a console. The collection script now reopens stderr at startup, and the later real runs didn't hit it again.
-
-## What doesn't work yet
-
-- The SpaceMouse works, but being precise with it still takes practice, especially when you need translation and rotation at the same time.
-- The hands are fine at two-finger pinches and simple grasps. More complex finger motions are basically untested, and the thumb logic still needs work.
-- Shadow Hand with DexPilot: the thumb / flat-hand / pinch changes from 2026-11-04 are in every real session since 11-07, but I've only checked them by eye (the OK sign closes), not measured how closely the robot fingers follow mine.
-- The webcam-only mode has had exactly one real-hand session (2026-10-27). It showed the depth problem above and a lag of about 0.3 s between my hand in the camera preview and the robot. The fixes cut the lag in simulation (less filtering, a stiffer arm, a higher speed cap), but I haven't re-tested them with my real hand yet.
-- The approach planner now does most of the travel in my collection sessions. On 11-11 I pressed a number key 120 times: it found a path 116 times (84 straight routes, 32 from OMPL) and arrived 83 times, 26 times I took over early with the SpaceMouse, and 3 times it found no path or the start was already blocked. It still only knows the hand shape from the moment I press the key, and my real fingers can change shape mid-move.
-- The data-collection script has had real sessions on 11-09, 11-10 and 11-11. Its tables now hold 56 attempts and 47 successes (median 13.5 s per success), and four tasks have their ten: ketchup, tomato sauce and butter in libero_object, and the bowl from the table center in libero_spatial. 44 of those successes came in about half an hour on 11-11. None of these sessions saved raw trajectories (`--save-demos` is opt-in), so for now it's success rates and timings, not a training set.
-- No user study. Everything here is "I tried it and it felt OK".
-
-Next up: the remaining libero_object and libero_spatial tasks, real-hand runs of the webcam-only mode, then a small comparison of the input setups with people who aren't me.
-
-## Running it
-
-Windows only for now. Two virtual environments, because LIBERO wants an older robosuite:
-
-- `.venv-robosuite`: Python 3.10, robosuite 1.5.2, MuJoCo 3.3.7 (`requirements-robosuite-wrist.lock`)
-- `.venv-libero`: Python 3.8, robosuite 1.4.0, MuJoCo 3.2.3, plus LIBERO installed from a clone of [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO) at commit `8f1084e` in `third_party/LIBERO` (not included in this repo; see `docs/libero_windows.md`)
-- dex-retargeting 0.4.6 in its own Conda environment (`third_party/dex_retargeting_0_4_6/PROVENANCE.md`)
-
-The full walkthrough, with diagnostics and smoke tests, is in [`Run Instructions.txt`](Run%20Instructions.txt); [`RUN_COMMANDS.md`](RUN_COMMANDS.md) has the three commands I use daily with every option explained (in Chinese). The ones I use most:
-
-~~~powershell
-# SpaceMouse arm + webcam fingers, Panda + Allegro
-& .\.venv-robosuite\Scripts\python.exe .\scripts\run_spacemouse_panda_wrist_teleop.py integrated
-# Same idea in a LIBERO scene, Panda + Shadow
-& .\.venv-libero\Scripts\python.exe .\scripts\run_libero_spatial_panda_shadow_teleop.py
-# Same, plus the approach planner: 1-9 picks an object, M swaps the hand mount
-& .\.venv-libero\Scripts\python.exe .\scripts\run_libero_panda_shadow_planner_teleop.py --suite libero_object
-# Collecting on top of the planner entry: 10 successes per task, a CSV row per attempt, a screen video when I press S (1-9 approach, R new layout, M hand mount, Q quit)
-& .\.venv-libero\Scripts\python.exe .\scripts\run_libero_collect.py --suite libero_object
-# Webcam only (C pause, - / = gain, R reset, Q quit)
-& .\.venv-libero\Scripts\python.exe .\scripts\run_libero_spatial_panda_shadow_camera_teleop.py
-~~~
-
-No SpaceMouse or webcam around? Most scripts take `--headless --headless-smoke` or `--viewer-smoke` and feed in fake input. That's enough to check things start up, not a substitute for a real run.
-
-<details>
-<summary>All entry points</summary>
-
-| Script | Environment | Robot | Input |
-| --- | --- | --- | --- |
-| `scripts/run_libero_spatial_panda_shadow_teleop.py` | `.venv-libero` | Any LIBERO suite, Panda + Shadow | SpaceMouse + webcam (DexPilot + my mapping terms) |
-| `scripts/run_libero_panda_shadow_planner_teleop.py` | `.venv-libero` + the `ompl_planner` Conda env | libero_spatial / libero_object, Panda + Shadow | Same as above, plus number keys for the approach planner |
-| `scripts/run_libero_spatial_panda_shadow_camera_teleop.py` | `.venv-libero` | Any LIBERO suite, Panda + Shadow | Webcam only |
-| `scripts/run_libero_collect.py` | `.venv-libero` + the `ompl_planner` Conda env | libero_spatial / libero_object, Panda + Shadow | Same as the planner entry, plus live success checks, an attempts CSV and a video of the attempts I mark with `S` |
-| `scripts/build_libero_dataset.py` | `.venv-libero` | none | LIBERO-format datasets, videos and a summary from demos saved with `--save-demos` (I run it by hand) |
-| `scripts/calibrate_spacemouse_axes.py` | `.venv-robosuite` | none | Guided SpaceMouse axis calibration |
-| `scripts/run_spacemouse_panda_wrist_teleop.py diagnostic` | `.venv-robosuite` | none | SpaceMouse hardware check (axes, buttons, rate) |
-| `scripts/run_libero_task_preview.py` | `.venv-libero` | LIBERO scenes | Records a zero-action preview |
-
-The earlier comparison entries (four grippers on a cube, Robotiq 3-finger in LIBERO, Shadow on a cube, the Allegro static-grasp check) were retired on 2026-10-29 once the project settled on Shadow in LIBERO.
+Panda + Shadow Hand in LIBERO before the approach planner existed, Panda + Allegro Hand on a cube, Panda + Robotiq three-finger gripper, and Jaco + three-finger gripper. LIBERO's success check did not fire in these early runs; they show the control pipeline, not task completions.
 
 </details>
 
-## Tests
+## Teleoperation system
 
-~~~powershell
-& .\.venv-robosuite\Scripts\python.exe -m pytest -q .\tests
-& .\.venv-libero\Scripts\python.exe -m pytest -q .\tests\test_libero_spatial_teleop.py .\tests\test_libero_camera_teleop.py .\tests\test_camera_arm_control.py .\tests\test_libero_views_and_options.py .\tests\test_libero_planner_teleop.py .\tests\test_libero_collection.py .\tests\test_libero_collect_device.py .\tests\test_reset_feedback.py
-~~~
+<p align="center">
+  <img src="experiments/agent_vs_human/figures/teleop_system_simple_en.svg" width="70%" alt="Data flow: the operator drives a SpaceMouse, number keys and a webcam; fixed code turns these into a 26-D action every 0.05 s, which the controller and MuJoCo execute; every step is recorded">
+</p>
 
-Last run (2026-11-11): the eight LIBERO-side files above, 109 passed, none skipped (the planner's worker tests need the `ompl_planner` Conda env and would skip without it). The main suite: 285 passed, 41 skipped, 1 failed. The failure is a timing test that sleeps 30 ms and expects to wake up within 40; it only fails when one of three older test files runs before it in the same process (any one of them is enough), and on its own it passes (5 out of 5). I haven't tracked down why yet.
+**Arm (SpaceMouse).** The six axes pass through a deadzone, smoothing and a speed limit, and incrementally move a *target pose*. The action sent to robosuite's operational-space controller (`OSC_POSE`) is the difference between this target and the current end-effector pose. Motion is mapped relative to the viewing camera, so pushing the cap forward always moves the hand into the screen. Releasing the cap freezes the target, so the arm does not drift.
 
-The data-collection tests include every libero_object and libero_spatial success rule checked against LIBERO's own, a scripted collect run where the planner takes over and gets cancelled by the SpaceMouse, a check that a locked CSV doesn't stop the collection, and a fake SpaceMouse that, like mine, only sends reports while it's being pushed, to make sure it answers right after a new layout.
+**Hand (webcam).** MediaPipe detects 21 landmarks of the operator's right hand. For the Shadow Hand, a DexPilot-style objective converts them into joint angles and then into 20 actuator targets, with three changes motivated by real-hand tests: each finger is scaled to the Shadow Hand's segment lengths every frame, thumb elevation out of the palm plane is amplified to compensate for the webcam's depth underestimation, and the discrete pinch snap is replaced by a continuous mapping. The Allegro Hand uses [dex-retargeting](https://github.com/dexsuite/dex-retargeting) in a side process.
 
-## Where things live
+**Approach planner.** Number keys 1–9 send the hand to a pre-grasp point above the corresponding object (lowest fingertip 2 cm above its top). The planner tries straight-line routes first and falls back to OMPL's RRT-Connect, keeping 1.5 cm of clearance around the whole robot. It never commands the fingers, and any SpaceMouse input cancels it immediately. Every recorded step stores whether the operator or the planner drove the arm.
 
-| Path | What's in it |
+**No shared control.** The robot never assists the operator: no automatic grasping, no snapping to objects, no correction of the operator's motion. Safety code may slow down or reject a command but never moves the robot on its own. The planner is the single, explicit exception: it runs only on a key press, never blends with operator input, and hands control back on the first SpaceMouse input.
+
+**Data-collection tool.** For LIBERO tasks, the tool samples a random layout, waits for objects to settle, and counts an attempt as successful when LIBERO's own success predicate holds for 0.5 s. Each attempt produces one CSV row (outcome, duration, layout, termination cause), a video of exactly what the operator saw, and, for successes, a demonstration file with the full simulator state and the 26-D action at every step.
+
+**Webcam-only mode (experimental).** A separate entry drives both arm and fingers from a single webcam by estimating the 3-D wrist position from the palm's apparent size, with a left-hand clutch and top/side orthographic views. It has had one real-hand session; later latency fixes are verified in simulation only.
+
+### Engineering fixes
+
+Most of the engineering effort went into finding and removing root causes of unexpected behavior. The fixes with the clearest measurements:
+
+| Problem | Cause and fix | Before → after |
+| --- | --- | --- |
+| Hand drifts with no arm input | robosuite's OSC re-anchored its goal to the current pose every step, and the control point sat behind compliant wrist joints. The system now keeps its own desired pose (5 cm leash) and controls a rigid mount point. Test: 6 s of finger motion, no arm input. | 109 mm → 0.26 mm |
+| Slow LIBERO loop | An unused camera was rendered every step, Python's `sleep` overshot by ~14 ms on Windows, and the display was rescaled. | 8 Hz → 21 Hz (free-running) |
+| Uneven step timing | The loop was paced by Windows' 15.6 ms clock; it now runs on a fixed 20 Hz grid with a 1 ms timer. | 18.5–19.6 Hz → 20.00 Hz |
+| Rotation pushes the hand sideways | robosuite's default `uncouple_pos_ori` treats position and rotation separately; disabled. | 28 mm → 1.7 mm (median) |
+| Allegro fingers barely follow | Mirrored webcam image labeled as the wrong hand, an extra scaling step, and relative mode; all corrected. | correlation 0.15 → 0.88 |
+| SpaceMouse ignored after a new layout | A reset discarded the device's learned zero point, which the wireless device never re-sends while idle; the zero point now survives resets. | 3.2 s → 0.34 s (median) |
+
+Numbers come from replaying logged inputs or from real session logs.
+
+## Study: human vs. AI-agent demonstrations
+
+**Question.** How does the *interface* given to an AI demonstrator change the data it collects, and do policies learn from that data as well as from human data?
+
+**Setup.** Identical for all sources:
+
+- Robot: LIBERO's mounted Panda with a Shadow right hand, palm parallel to the table, fully open at the start.
+- Tasks: three LIBERO-Object tasks (put the ketchup, tomato sauce or butter in the basket) and one LIBERO-Spatial task (put the black bowl from the table center on the plate). The objects are a tall bottle, a short can, a thin flat box and a bowl.
+- Layouts: one seeded sequence of random layouts, so attempt *k* of every source starts from the same scene.
+- Control: 20 Hz, 26-D actions (6 arm + 20 hand), 2 ms physics step, 20 s of robot time per attempt.
+- Success: the task's own predicate holding for 0.5 s. Each source collects until it has 50 successes per task.
+
+**Sources.** The agent receives the task instruction, three rendered views (main, scaled top and side views around the hand), object bounding boxes, fingertip positions and the results of its previous commands, and replies with up to 20 JSON commands per turn (at most 30 turns). The simulation is paused while it reasons.
+
+| Source (internal name) | Arm | Hand |
+| --- | --- | --- |
+| Agent-Teleop (1A) | Same as the human: six SpaceMouse values through the same mapping, plus number keys for the planner | 18 finger motors set individually; wrist fixed |
+| Agent-Knobs (1B) | Same as Agent-Teleop | 7 knobs, each moving a fixed group of joints |
+| Agent-Direct (2) | World-frame velocities (cm/s, deg/s); no mapping, no planner | 20 motors, including the 2 wrist motors |
+| Human | Physical SpaceMouse and number keys | Webcam retargeting to 20 motors |
+
+Agent-Teleop vs. Agent-Knobs changes only the hand interface; Agent-Teleop vs. Agent-Direct changes arm and hand together. The human source serves as a reference.
+
+### Collection
+
+Successes / attempts until 50 successes per task. Nearly all failures were the 20 s limit expiring.
+
+| Task | Agent-Teleop | Agent-Knobs | Agent-Direct | Human |
+| --- | --- | --- | --- | --- |
+| Ketchup | 50/51 (98%) | 50/59 (85%) | 50/62 (81%) | 50/58 (86%) |
+| Tomato sauce | 50/52 (96%) | 50/53 (94%) | 50/50 (100%) | 50/53 (94%) |
+| Butter | 50/75 (67%) | 50/83 (60%) | 50/56 (89%) | 50/82 (61%) |
+| Bowl | 50/56 (89%) | 50/57 (88%) | 50/60 (83%) | 50/58 (86%) |
+| **Total** | 200/234 (85%) | 200/252 (79%) | 200/228 (88%) | 200/251 (80%) |
+
+- Mean robot time per successful demonstration was 8.9–16.5 s across cells. The human's time includes decision time; the agent's excludes it.
+- The three agent sources needed 4.1, 4.6 and 4.4 hours of model reasoning for 200 demonstrations each (about $36–40 at API prices). The 200 human demonstrations took one session of about 3.5 hours including breaks.
+- The approach planner drove 39% of the human's arm steps and 34–35% of the teleoperation-style agent sources' steps.
+- On ketchup, all 12 Agent-Direct failures were side grasps; all 23 of its top-down pinch grasps succeeded.
+
+### Policies
+
+Each (source, task) pair trains one Diffusion Policy (CNN variant, [official implementation](https://github.com/real-stanford/diffusion_policy)): two 128 px cameras (front and wrist) plus arm joints, hand joints and end-effector position as observations; absolute end-effector pose (6D rotation) plus 20 hand targets as actions; observation horizon 2, prediction horizon 16, 8 executed steps. Static frames are removed before training. All 16 policies share identical hyperparameters: 100k steps, batch size 64, a single seed, final checkpoint, about 2.7 h each on one RTX 3090.
+
+Evaluation uses 50 layouts per task that no source saw during collection or practice, with the diffusion noise seeded per layout so every policy faces identical conditions; 30 s limit, success = task predicate true for 10 consecutive steps.
+
+| Task | Agent-Teleop | Agent-Knobs | Agent-Direct | Human |
+| --- | --- | --- | --- | --- |
+| Ketchup | **38** | 86 | 72 | 74 |
+| Tomato sauce | 100 | 92 | 100 | 100 |
+| Butter | **0** | **0** | 76 | 74 |
+| Bowl | 84 | 92 | 86 | **26** |
+| Mean | 55.5 | 67.5 | 83.5 | 68.5 |
+
+Policy success rate (%) over 50 unseen layouts. With 50 trials, a 74% success rate has a 95% Wilson interval of roughly 60–84%, so two cells near 75% must differ by about 17 points to be distinguishable.
+
+### Findings
+
+1. **The source ranking is task-dependent.** Agent-Direct has the best mean, but the lead rests on two cells: butter, where it is the only agent source whose policy succeeds, and the human bowl policy (26%). Without butter, Agent-Knobs (90%) and Agent-Direct (86%) are within evaluation noise of each other.
+2. **Both teleoperation-style agent sources yield 0% on butter**, although the agent completed the task in 60–67% of collection attempts. The Agent-Knobs butter policy disturbed another object in every trial, and about 85% of its actions exceeded the controller's per-step bounds and were clipped. Human data collected with the same arm interface, at an even lower collection success (61%), trained a 74% policy, so the failure appears to be a property of the agent's butter data; with a single training seed, an optimization or pipeline failure is not yet ruled out.
+3. **High collection success does not guarantee a good policy.** Agent-Teleop had the highest ketchup collection success (98%) and the weakest ketchup policy (38%).
+4. **Human data does not dominate.** The human bowl policy reached 26%, while the other three human policies are within 12 points of the best agent source.
+
+**What makes the data learnable?** Replaying all 800 demonstrations and reading simulator contacts at lift-off:
+
+- The agent is more consistent in *finger use* than the human on every task, mostly with the thumb, index and middle fingers (on butter, 96–100% of each agent source's demonstrations share the most common finger set, against 54% for the human). The human is more consistent in *hand orientation* on the three LIBERO-Object tasks (yaw spread at lift-off 1–14° vs. 13–121° for the agent sources). The human's finger commands are also about an order of magnitude jerkier.
+- Finger consistency is **not** associated with policy success (Spearman ρ = −0.26, p = 0.33 over the 16 cells), and neither are the action-variance, state-variance and jerk metrics from prior work on demonstration quality (Li et al., ICRA 2025; Belkhale et al., NeurIPS 2023).
+- Collection difficulty is the strongest correlate: policy success correlates with collection success (ρ = 0.64, p = 0.008) and inversely with demonstration duration (ρ = −0.58, p = 0.017), with the human butter cell as a clear exception. Among 48 per-demonstration measures, contact-to-lift time is the strongest (ρ = −0.58), but it does not survive correction for multiple comparisons and is itself correlated with duration. It is a hypothesis for future tests, not a result.
+
+### Limitations
+
+- Simulation only; several real-hand retests of mapping changes are still pending.
+- One training seed and 50 evaluation trials per policy; the 16 cells share sources and tasks and are not independent.
+- One human operator (who also built the system) and one agent model; four tasks.
+- Agent and human conditions are not fully equal: the agent's reasoning time is excluded from the time limit, it receives object boxes and fingertip positions as numbers, its prompt contains grasping guidance, and its prompts were developed on the same four tasks.
+- Agent-Teleop vs. Agent-Direct changes arm and hand interfaces together and cannot attribute the difference to either.
+
+### Next steps
+
+- Audit the pipeline for the 0% butter cells (action labels, conversion back to controller deltas, clipping).
+- Train every cell with at least three seeds and evaluate on 100 layouts.
+- A factorial comparison of arm interface, hand interface and planner availability, with matched information and time budgets for agent and human.
+- Object-relative data-quality measures fixed in advance and tested by intervention (filtering, subsampling, mixing sources).
+- More objects, several human operators, more than one agent model, a second policy class, and an operator study of the teleoperation system itself.
+
+## Getting started
+
+Windows only for now. Three Python environments, because LIBERO needs an older robosuite:
+
+| Environment | Contents | Used for |
+| --- | --- | --- |
+| `.venv-robosuite` | Python 3.10, robosuite 1.5.2, MuJoCo 3.3.7 (`requirements-robosuite-wrist.lock`) | Panda + Allegro teleoperation |
+| `.venv-libero` | Python 3.8, robosuite 1.4.0, MuJoCo 3.2.3, LIBERO from a clone at commit `8f1084e` in `third_party/LIBERO` (not included; see `docs/libero_windows.md`) | LIBERO teleoperation, data collection, the study |
+| `.venv-dp` | Python 3.8 with a CUDA build of PyTorch; reuses `.venv-libero`'s packages | Running trained policies locally |
+
+dex-retargeting 0.4.6 runs in its own Conda environment (`third_party/dex_retargeting_0_4_6/PROVENANCE.md`), and the approach planner's OMPL worker in an `ompl_planner` Conda environment. Policy training uses the official Diffusion Policy code at commit `5ba07ac`, cloned into `third_party/diffusion_policy` (not included). The full walkthrough with diagnostics is in [`Run Instructions.txt`](Run%20Instructions.txt); [`RUN_COMMANDS.md`](RUN_COMMANDS.md) documents the daily commands and every option (in Chinese).
+
+### Teleoperation
+
+```powershell
+# SpaceMouse arm + webcam fingers, Panda + Allegro
+.\.venv-robosuite\Scripts\python.exe .\scripts\run_spacemouse_panda_wrist_teleop.py integrated
+# LIBERO scene, Panda + Shadow
+.\.venv-libero\Scripts\python.exe .\scripts\run_libero_spatial_panda_shadow_teleop.py
+# Same, plus the approach planner (1-9 picks an object, M swaps the hand mount)
+.\.venv-libero\Scripts\python.exe .\scripts\run_libero_panda_shadow_planner_teleop.py --suite libero_object
+# Data collection on top of the planner entry (CSV per attempt, S records a video)
+.\.venv-libero\Scripts\python.exe .\scripts\run_libero_collect.py --suite libero_object
+# Webcam only (C pause, -/= gain, R reset, Q quit)
+.\.venv-libero\Scripts\python.exe .\scripts\run_libero_spatial_panda_shadow_camera_teleop.py
+```
+
+Without a SpaceMouse or webcam, most entries accept `--headless --headless-smoke` or `--viewer-smoke` and feed synthetic input. This checks start-up, not teleoperation quality.
+
+### Reproducing the study
+
+Collected data, training sets and trained policies are not part of the repository.
+
+```powershell
+# Human collection: one task per command, practice (separate layouts, nothing saved) or real
+.\.venv-libero\Scripts\python.exe experiments\agent_vs_human\human\run_human_collect.py --task ketchup --mode practice
+# Agent collection; the three entries are Agent-Teleop, Agent-Knobs and Agent-Direct
+.\.venv-libero\Scripts\python.exe experiments\agent_vs_human\agent\run_agent_collect.py --suite libero_object
+.\.venv-libero\Scripts\python.exe experiments\agent_vs_human\agent\run_agent_1b_collect.py --suite libero_object
+.\.venv-libero\Scripts\python.exe experiments\agent_vs_human\agent\run_agent_2_collect.py --suite libero_object
+# Demonstrations -> training sets (same processing for all four sources)
+.\.venv-libero\Scripts\python.exe experiments\agent_vs_human\build_dataset.py
+# Formal evaluation (50 unseen layouts per policy) and a single policy in the collection window
+.venv-dp\Scripts\python.exe experiments\agent_vs_human\dp_eval\eval_policies.py
+.venv-dp\Scripts\python.exe experiments\agent_vs_human\dp_eval\run_policy.py --policy 1
+```
+
+- `--task` takes `ketchup`, `tomato_sauce`, `butter` or `bowl`. For the agent entries, use `--suite libero_object --tasks 4|5|6` for ketchup, tomato sauce and butter, and `--suite libero_spatial --tasks 2` for the bowl.
+- The agent calls Claude through the Claude Code CLI (`claude -p`, stream-JSON, no tools) under the CLI's logged-in account; `--check-login` checks it. `--llm scripted` replaces the model with a fixed rule for testing at no cost.
+- The full prompts are in `experiments/agent_vs_human/agent/llm_agent/prompt*.py`.
+- Training runs on a Slurm cluster: `experiments/agent_vs_human/dp_training/rivanna/` has the environment setup and job scripts; `check_pipeline.py` runs one training step as a smoke test.
+- `run_policy.py --list` shows the 16 policy numbers.
+
+### Tests
+
+```powershell
+.\.venv-robosuite\Scripts\python.exe -m pytest -q .\tests
+.\.venv-libero\Scripts\python.exe -m pytest -q .\tests\test_libero_spatial_teleop.py .\tests\test_libero_camera_teleop.py .\tests\test_camera_arm_control.py .\tests\test_libero_views_and_options.py .\tests\test_libero_planner_teleop.py .\tests\test_libero_collection.py .\tests\test_libero_collect_device.py .\tests\test_reset_feedback.py
+.\.venv-libero\Scripts\python.exe -m pytest -q experiments\agent_vs_human\agent\tests experiments\agent_vs_human\human\tests experiments\agent_vs_human\tests experiments\agent_vs_human\dp_training\tests
+.venv-dp\Scripts\python.exe -m pytest -q experiments\agent_vs_human\dp_eval\tests
+```
+
+The planner worker tests need the `ompl_planner` Conda environment and are skipped without it. Two checks in `dp_training/tests` compare the training configs with the built training sets under `data/` and fail when those sets are absent.
+
+## Repository layout
+
+| Path | Contents |
 | --- | --- |
 | `src/wrist_teleop/mapper.py`, `device.py`, `axis_calibration.py` | SpaceMouse input, deadzones, axis calibration |
-| `src/wrist_teleop/osc.py` | Turning commands into `OSC_POSE` actions, goal freezing |
-| `src/wrist_teleop/loop_timing.py` | Loop timing: per-stage profiling, the fixed 20 Hz tick, newest-frame handoff, hand-target interpolation |
-| `src/wrist_teleop/hand_input.py`, `allegro_hand_input.py`, `shadow_hand_input.py` | Webcam + MediaPipe, hand-written finger mappings |
-| `src/wrist_teleop/dex_retargeting.py`, `shadow_dex.py`, `scripts/dex_retargeting_worker.py` | The dex-retargeting side process |
-| `src/wrist_teleop/libero_spatial_teleop.py`, `libero_views.py` | LIBERO sessions, the drift fix, the threaded operator window |
-| `src/wrist_teleop/camera_arm_control.py`, `libero_camera_teleop.py`, `operator_views.py` | Webcam-only mode: wrist pose, mapping, safety checks, top/side views |
-| `src/wrist_teleop/libero_collect_teleop.py`, `libero_collection.py`, `libero_attempt_video.py`, `libero_collect_device.py`, `libero_dataset_build.py` | The data-collection script: loop, success checks, the attempts CSV, the screen video, the SpaceMouse reader that keeps its zero point across layouts, and the optional raw demos / offline dataset builder |
-| `src/wrist_teleop/libero_planner_teleop.py`, `libero_motion_planning.py`, `scripts/ompl_planner_worker.py` | The approach-planner script: loop, routes, number badges, mount switch, and the OMPL + MuJoCo collision-check worker |
-| `src/wrist_teleop/allegro_model.py`, `shadow_gripper.py`, `visualization.py` | Robot hand models and the three-view display |
-| `configs/` | Control, camera and retargeting settings |
-| `docs/progress_log_zh.md` | The detailed dev log (in Chinese) |
+| `src/wrist_teleop/osc.py`, `loop_timing.py` | `OSC_POSE` actions and goal freezing; the fixed 20 Hz loop |
+| `src/wrist_teleop/hand_input.py`, `shadow_hand_input.py`, `allegro_hand_input.py`, `shadow_dex.py`, `dex_retargeting.py` | Webcam + MediaPipe, finger mappings, the dex-retargeting side process |
+| `src/wrist_teleop/libero_spatial_teleop.py`, `libero_views.py` | LIBERO sessions and the threaded operator window |
+| `src/wrist_teleop/libero_planner_teleop.py`, `libero_motion_planning.py`, `scripts/ompl_planner_worker.py` | Approach planner and the OMPL + MuJoCo collision-check worker |
+| `src/wrist_teleop/libero_collect_teleop.py`, `libero_collection.py`, `libero_attempt_video.py`, `libero_collect_device.py` | Data-collection tool: success checks, attempt log, operator video, demonstration files |
+| `src/wrist_teleop/camera_arm_control.py`, `libero_camera_teleop.py`, `operator_views.py` | Webcam-only mode |
+| `experiments/agent_vs_human/human/` | Human collection entry for the study |
+| `experiments/agent_vs_human/agent/` | The three agent interfaces: Claude CLI client, prompts, views, command parsing and execution |
+| `experiments/agent_vs_human/build_dataset.py` | Demonstrations → training sets |
+| `experiments/agent_vs_human/dp_training/` | Diffusion Policy training on top of the official code, Slurm scripts |
+| `experiments/agent_vs_human/dp_eval/` | Batch evaluation, policy viewer, rendering videos from saved states |
+| `configs/`, `assets/`, `templates/` | Control, camera and retargeting settings; robot models; SpaceMouse driver profile |
+| `docs/` | Setup notes and the detailed development log (`docs/progress_log_zh.md`, in Chinese) |
 
-There's also an older PyBullet / panda-gym version of this project (Panda + Allegro) in `third_party/panda-gym`. I keep it frozen as a reference and hash-check it (`scripts/verify_frozen_baseline_hash.py`) so I don't break it by accident.
+An earlier PyBullet / panda-gym prototype (Panda + Allegro) is kept frozen in `third_party/panda-gym` as a behavioral reference; `scripts/verify_frozen_baseline_hash.py` checks that it is unchanged.
 
-## Dev log
+## Changelog
 
-- **2026-11-11** A collection night: 47 attempts and 44 successes in about half an hour, which finished ketchup, tomato sauce and butter in libero_object and the bowl from the table center in libero_spatial. Before that I fixed the SpaceMouse ignoring me for 3-4 s after every new layout (see "The SpaceMouse went deaf" above); in the logs, the time from the planner parking the hand to the SpaceMouse moving it dropped from a median of 3.2 s to 0.34 s. The bowl and tomato clips above are from this night.
-- **2026-11-10** First real collection session with the new version: 9 attempts on libero_object task 0, 3 successes, and every attempt got its CSV row and video. Two fixes came out of it. (1) With the palm facing down, the approach planner now lines up the roots of the robot hand's index, middle and ring fingers with the object. Before, the object ended up under the fingertips and I nudged the hand ~5 cm forward after every approach. Fingers-down approaches didn't change. In simulation I ran it in 20 random layouts: all of them plan and arrive with the finger roots within 0.1 mm of the object's centre and no contacts on the way (the old aim point failed one of them). (2) The clip being recorded used to sit in the videos folder, where Windows shows it as 0 KB. Now it's written next to the run log and only moved into `videos/` when it's finished. (3) Later that day: a clip only gets recorded after I press `S`, from that moment until the attempt ends; without `S` nothing is recorded. The CSV row, the success check and the success rate didn't change. Real-hand retest pending. (4) That evening the script quit twice right after the first success; see "Opening the CSV killed the program" above. Fixed the same night.
-- **2026-11-09** Moved the collection script onto the planner entry, since that's the version I actually use now: number keys, the five fingertip rays, number badges, `M`. The planner still only moves the arm after a key press and drops out the moment I touch the SpaceMouse, and every saved step now says whether the arm move came from me or from the planner. The close-up is exactly the planner entry's close-up after two `V` presses, locked and mirrored, nothing else changed (I checked it pixel by pixel). Later that day, after my first three real attempts, I cut the output down to what I actually look at: one `attempts.csv` (result, time, layout, what ended it, video name) and one video per attempt that's just a recording of my window, webcam inset included, with a big timer on top and SUCCESS / FAILED / QUIT at the end. Raw demos for training are opt-in now (`--save-demos`). At my window size the loop holds 20.00 Hz with or without recording. Simulation only so far.
-- **2026-11-08** A data-collection script for LIBERO. It's pure teleop, 10 demos per task, with the task's BDDL success conditions shown live and an auto-save once the official check holds for 0.5 s. It also does random layouts (after the objects have landed), logs every attempt for the success rate, and `M` swaps the hand mount without changing the layout. The close-up there is fixed on the robot's left and mirrored. After a run it renders auto-named videos, a 256x256 LIBERO-format dataset and a summary, and copies the videos to a synced cloud folder for one Slack link. Tested in simulation with scripted input; no real collection run yet.
-- **2026-11-06** A new experimental script for this week's three tasks from my professor: slow-motion simulation (`--sim-speed`), a number-key approach planner (OMPL, in its own Conda env), and red rays from each fingertip straight down. After the first real session that evening: straight routes are checked first and OMPL is only the fallback (keeping the hand's orientation), the whole robot keeps 1.5 cm of clearance, the planner moves twice as fast, the long name labels became small number badges, and `M` swaps the fingers-down and palm-parallel mounts. Simulation only so far.
-- **2026-11-05** Two bugs from my last real-hand session. (1) Twisting the SpaceMouse dragged the hand sideways and it kept creeping after I let go. My input was clean (zeros after release) and my goal-freezing code wasn't it either: robosuite's default Panda controller works out position and rotation separately (`uncouple_pos_ori`), so a pure twist shoves the hand. Replaying my own inputs, turning that off took the sideways push from 28 mm (median, up to 10 cm) to 1.7 mm, and the hand now stops within 0.5 mm when I release. Same one-line fix in LIBERO. (2) In dex mode the Allegro fingers barely followed my hand. Three mistakes stacked up: the webcam image is mirrored, so the solver got a left hand labelled "Right"; I'd shrunk my landmarks to 2/3 for the smaller MuJoCo Allegro, which the solver doesn't need; and relative mode subtracted the first frame on top. With those fixed, replaying my logged hand through the solver, the robot's finger bend now follows mine (correlation 0.15 before, 0.88 after). Fingertip-only vectors still bend the middle and end joints more than the knuckles. Not re-tested with my real hand yet.
-- **2026-11-04 (later)** Timing pass on the robosuite Panda + Allegro loop. I logged every stage first, and the work per step was only about 9 ms; the real problem was pacing. The loop timed itself with Windows' 15.6 ms clock, so steps bounced between 47 and 63 ms (18.5-19.6 Hz, not 20). It now runs on a fixed 20 Hz grid with 1 ms timer resolution: 20.0 Hz everywhere, p99 jitter 0.2-1.5 ms without the webcam and about 5 ms with it. The webcam thread only processes the newest frame now, so nothing queues up if MediaPipe or dex slows down. If the camera ever drops below 20 Hz, the 16 Allegro targets get ramped between samples instead of stepping. Sim rate and physics are untouched. No real-hand run yet.
-- **2026-11-04** Three things from my first real-hand sessions, all fixed in the camera-to-robot mapping rather than with any help from the robot. (1) The Shadow thumb swept across the palm instead of lifting in front of the fingers: that lift moves my thumb toward the camera, and the camera underestimates depth, so the thumb's offset from my palm plane now gets a gain (`--thumb-lift-gain`, default 1.5). (2) With my hand flat the robot's little finger stayed bent, because DexPilot scales every finger by the same 1.2 and my little finger is much shorter than Shadow's; now each finger's palm part and finger part are scaled to Shadow's lengths, measured every frame, so straight means straight. (3) DexPilot's pinch snaps thumb and fingertip together below 3 cm; I swapped that threshold for a continuous mapping (robot distance = 1.2 x (my distance - 1 cm)). Each session now logs my hand landmarks, so I can calibrate the gain and the 1 cm from real data. Synthetic hands only so far.
-- **2026-10-28 (later)** LIBERO got a lot smoother: the loop was timing itself with a 15.6 ms Windows clock (so the arm's speed jittered), and drawing the three views on the control thread capped my real sessions at about 10 Hz. Now drawing runs on its own thread, the loop holds 20 Hz and the window shows about 40 fps, 1:1 on the monitor instead of stretched and blurry. The palm camera, which an object always covered mid-grasp, became two cameras that follow the hand (a close-up and a 3D view from the other side). Also new: a fingers-down Shadow mount, heavier objects (`--object-mass-scale`), and extra thumb/finger posture terms on top of DexPilot, so a key grip stays a key grip instead of snapping into a fingertip pinch. Not tried with my real hand yet.
-- **2026-10-28** After the first real-hand test of the webcam-only mode: depth moves like the other directions (no more joystick), tracking restarts only from a still hand, lighter filtering, a stiffer arm and a higher speed cap for that mode.
-- **2026-10-23** Webcam-only mode v2: pointer-style mapping, joystick-style depth, left-hand clutch, top/side views. Removed every bit of robot-moves-on-its-own recovery, plus the precision and rotation modes.
-- **2026-10-22** LIBERO with Shadow and Robotiq 3-finger; the drift fix (109 mm to 0.26 mm); 8 Hz to 21 Hz; DexPilot for Shadow; camera-relative SpaceMouse mapping and axis calibration; thumb opposition for Allegro.
-- **2026-10-20** First real-hand session driving all 16 Allegro joints through dex-retargeting.
-- **2026-10-15 to 10-19** Shadow Hand, 3-finger grippers, video recording, LIBERO scene previews, a "palm laser" that shows where the palm is pointing.
-- **2026-09-22** robosuite version up and running: Panda + Allegro with dex-retargeting, Panda / Jaco grippers, three-view display.
+- **December 2026.** 16 Diffusion Policies evaluated on 50 unseen layouts each; replay-based analysis of grasp consistency and data-quality metrics across all 800 demonstrations.
+- **November 2026 (late).** The four-source study: agent interfaces Agent-Teleop, Agent-Knobs and Agent-Direct, human collection entry with a 20 s limit, 4 × 200 demonstrations, training-set builder, Diffusion Policy training on Rivanna.
+- **November 2026 (early).** Approach planner (straight routes, OMPL fallback, clearance), data-collection tool with live success checks and operator videos, fixed 20 Hz timing, rotation-coupling and SpaceMouse-reset fixes.
+- **October 2026.** LIBERO with Shadow Hand and grippers, drift fix (109 mm → 0.26 mm), 8 → 21 Hz, DexPilot for Shadow, camera-relative SpaceMouse mapping, webcam-only mode.
+- **September 2026.** robosuite version: Panda + Allegro with dex-retargeting, Panda / Jaco grippers, three-view display.
 
-The long version is in [`docs/progress_log_zh.md`](docs/progress_log_zh.md) (Chinese).
+## Acknowledgments
 
-## Credits
-
-Built on robosuite, MuJoCo, LIBERO, MediaPipe and dex-retargeting. panda-gym (MIT), dex-retargeting 0.4.6 (MIT), the dex-urdf Shadow Hand (Apache-2.0) and the MuJoCo Menagerie Shadow Hand assets keep their own licenses; see `THIRD_PARTY_NOTICES.md`. LIBERO (MIT) is used from an outside clone and isn't redistributed here.
+Built on [robosuite](https://github.com/ARISE-Initiative/robosuite), [MuJoCo](https://github.com/google-deepmind/mujoco), [LIBERO](https://github.com/Lifelong-Robot-Learning/LIBERO), [MediaPipe](https://github.com/google-ai-edge/mediapipe), [dex-retargeting](https://github.com/dexsuite/dex-retargeting), [OMPL](https://ompl.kavrakilab.org/) and [Diffusion Policy](https://github.com/real-stanford/diffusion_policy). panda-gym (MIT), dex-retargeting 0.4.6 (MIT), the dex-urdf Shadow Hand (Apache-2.0) and the MuJoCo Menagerie Shadow Hand assets keep their own licenses; see `THIRD_PARTY_NOTICES.md`. LIBERO (MIT) and Diffusion Policy (MIT) are used from outside clones and are not redistributed here.

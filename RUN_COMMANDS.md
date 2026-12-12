@@ -33,7 +33,8 @@ cd E:\hand_arm_retargeting; .\.venv-libero\Scripts\python.exe .\scripts\run_libe
 cd E:\hand_arm_retargeting; .\.venv-libero\Scripts\python.exe .\scripts\build_libero_dataset.py --suite libero_object
 ```
 
-## 按键（在仿真窗口里按）
+## 指令
+
 
 | 按键 | 作用 | 命令 |
 | --- | --- | --- |

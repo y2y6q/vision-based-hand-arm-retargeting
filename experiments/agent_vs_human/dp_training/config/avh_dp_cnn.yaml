@@ -1,0 +1,129 @@
+# Diffusion Policy (CNN / hybrid image) for one data source and one task.
+# Settings follow experiments/agent_vs_human/policy_zh.md and are the same for every policy;
+# only source / task_key change between the 8 runs.
+#   python train.py source=agent task_key=ketchup data_root=/abs/path/datasets output_root=/abs/path/runs
+
+name: avh_dp_cnn
+_target_: avh_dp.workspace.AvhDpWorkspace
+
+source: agent            # agent = direction 1A, agent_1b = direction 1B (human later)
+task_key: ketchup        # ketchup | tomato_sauce | butter | bowl
+data_root: ???          # absolute path of .../datasets (required)
+output_root: ???        # absolute path for the run folders (required)
+task_files:
+  ketchup: libero_object/task04_pick_up_the_ketchup_and_place_it_in_the_basket.hdf5
+  tomato_sauce: libero_object/task05_pick_up_the_tomato_sauce_and_place_it_in_the_basket.hdf5
+  butter: libero_object/task06_pick_up_the_butter_and_place_it_in_the_basket.hdf5
+  bowl: libero_spatial/task02_pick_up_the_black_bowl_from_table_center_and_place_it_on_the_plate.hdf5
+dataset_path: ${data_root}/${source}/${task_files.${task_key}}
+
+horizon: 16
+n_obs_steps: 2
+n_action_steps: 8
+
+shape_meta:
+  obs:
+    agentview_rgb:
+      shape: [3, 128, 128]
+      type: rgb
+    eye_in_hand_rgb:
+      shape: [3, 128, 128]
+      type: rgb
+    joint_states:
+      shape: [7]
+    gripper_states:
+      shape: [24]
+    ee_pos:
+      shape: [3]
+  action:
+    shape: [29]          # position 3 + rotation 6D 6 + hand 20
+
+policy:
+  _target_: diffusion_policy.policy.diffusion_unet_hybrid_image_policy.DiffusionUnetHybridImagePolicy
+  shape_meta: ${shape_meta}
+  noise_scheduler:
+    # trained as DDPM with 100 noise levels; DDIM only changes how sampling steps are taken
+    _target_: diffusers.schedulers.scheduling_ddim.DDIMScheduler
+    num_train_timesteps: 100
+    beta_start: 0.0001
+    beta_end: 0.02
+    beta_schedule: squaredcos_cap_v2
+    clip_sample: True
+    set_alpha_to_one: True
+    steps_offset: 0
+    prediction_type: epsilon
+  horizon: ${horizon}
+  n_action_steps: ${n_action_steps}
+  n_obs_steps: ${n_obs_steps}
+  num_inference_steps: 10
+  obs_as_global_cond: True
+  crop_shape: [116, 116]   # random crop when training, center crop when running
+  diffusion_step_embed_dim: 128
+  down_dims: [256, 512, 1024]
+  kernel_size: 5
+  n_groups: 8
+  cond_predict_scale: True
+  obs_encoder_group_norm: True
+  eval_fixed_crop: True
+
+dataset:
+  _target_: avh_dp.dataset.AvhReplayImageDataset
+  shape_meta: ${shape_meta}
+  dataset_path: ${dataset_path}
+  horizon: ${horizon}
+  pad_before: ${eval:'${n_obs_steps}-1'}
+  pad_after: ${eval:'${n_action_steps}-1'}
+  n_obs_steps: ${n_obs_steps}
+  action_key: abs_actions
+  seed: 42
+  val_ratio: 0.0         # all 50 demos train; set 0.02 to hold one out for a val loss
+  max_demos: null
+
+ema:
+  _target_: diffusion_policy.model.diffusion.ema_model.EMAModel
+  update_after_step: 0
+  inv_gamma: 1.0
+  power: 0.75
+  min_value: 0.0
+  max_value: 0.9999
+
+dataloader:
+  batch_size: 64
+  num_workers: 8
+  shuffle: True
+  pin_memory: True
+  persistent_workers: True
+
+val_dataloader:
+  batch_size: 64
+  num_workers: 2
+  shuffle: False
+  pin_memory: True
+  persistent_workers: False
+
+optimizer:
+  _target_: torch.optim.AdamW
+  lr: 1.0e-4
+  betas: [0.95, 0.999]
+  eps: 1.0e-8
+  weight_decay: 1.0e-6
+
+training:
+  device: "cuda:0"
+  seed: 42
+  resume: True             # a resubmitted job continues from checkpoints/latest.ckpt
+  lr_scheduler: cosine
+  lr_warmup_steps: 500
+  total_steps: 100000      # same for all 8 policies; decided after the smoke run
+  use_ema: True
+  val_every: 1             # epochs (only when val_ratio > 0)
+  sample_every: 5          # epochs: action error of the EMA policy on one training batch
+  checkpoint_every: 10     # epochs
+  tqdm_interval_sec: 30.0
+
+hydra:
+  job:
+    chdir: False
+  run:
+    dir: ${output_root}/${source}_${task_key}
+  output_subdir: hydra
