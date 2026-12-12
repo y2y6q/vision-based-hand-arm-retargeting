@@ -8,9 +8,9 @@
 #SBATCH -o /scratch/%u/avh_dp/logs/%x_%j.out
 #
 # One policy. Allocation, partition, GPU type, cores, memory and time can be given at submit time, e.g.
-#   smoke run:  sbatch -A lia-lab-members -p gpu --gres=gpu:1 -c 4 --mem=24G -t 01:00:00 -J smoke \
+#   smoke run:  sbatch -A <allocation> -p gpu --gres=gpu:1 -c 4 --mem=24G -t 01:00:00 -J smoke \
 #                   train_one.slurm agent butter 3000 /scratch/$USER/avh_dp/smoke
-#   formal:     sbatch -A lia-lab-members --gres=gpu:<type>:1 -t <HH:MM:SS> train_one.slurm agent butter <steps>
+#   formal:     sbatch -A <allocation> --gres=gpu:<type>:1 -t <HH:MM:SS> train_one.slurm agent butter <steps>
 # Arguments: <source: agent|agent_1b> <task_key: ketchup|tomato_sauce|butter|bowl> <total_steps> [output_root]
 # Data-loading workers = cores - 1 (only speed changes, not what is learned).
 # Submitting the same command again resumes from the run folder's latest.ckpt.

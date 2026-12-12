@@ -1,6 +1,5 @@
 #!/bin/bash
 #SBATCH -J avh_parity
-#SBATCH -A lia-lab-members
 #SBATCH -p gpu-a40,gpu-a6000,gpu-a100-40,gpu-a100-80,gpu-rtxpro6000,gpu-v100,interactive-rtx3090
 #SBATCH --gres=gpu:1
 #SBATCH -c 4
@@ -8,8 +7,8 @@
 #SBATCH -t 00:45:00
 #SBATCH -o /scratch/%u/avh_eval/logs/%x_%j.out
 #
-# The check before the formal evaluation (submit from a shell without conda):
-#   sbatch /scratch/$USER/avh_eval/code/experiments/agent_vs_human/dp_eval/rivanna/parity.slurm
+# The check before the formal evaluation (submit from a shell without conda; pass your Slurm allocation with -A):
+#   sbatch -A <allocation> /scratch/$USER/avh_eval/code/experiments/agent_vs_human/dp_eval/rivanna/parity.slurm
 # 1. parity_probe.py: pictures here vs the training images, physics here vs the laptop (parity_ref.npz);
 # 2. the laptop's speed test again (human_tomato_sauce + agent_butter, layouts 0-2) into results/parity_speed.
 set -euo pipefail

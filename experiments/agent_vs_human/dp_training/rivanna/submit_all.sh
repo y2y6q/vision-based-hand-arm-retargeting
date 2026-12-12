@@ -1,6 +1,6 @@
 #!/bin/bash
 # Submit all 8 policies (1A, 1B x 4 tasks) with the same settings.
-#   bash submit_all.sh <allocation, lia-lab-members> <total_steps> <time HH:MM:SS> <gres, e.g. gpu:a100:1>
+#   bash submit_all.sh <allocation> <total_steps> <time HH:MM:SS> <gres, e.g. gpu:a100:1>
 set -euo pipefail
 ACCOUNT=$1
 STEPS=$2
